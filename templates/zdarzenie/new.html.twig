@@ -1,0 +1,213 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Nowe zdarzenie{% endblock %}
+
+{% block stylesheets %}
+    <style>
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        @media (max-width: 700px) { .form-grid { grid-template-columns: 1fr; } }
+
+        .form-card {
+            background: white;
+            border-radius: 12px;
+            padding: 22px 24px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            border-top: 4px solid #c8102e;
+        }
+        .form-card.niebieski { border-top-color: #1a6fc4; }
+        .form-card h3 {
+            margin: 0 0 16px;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #888;
+        }
+
+        .strazak-lista {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-height: 320px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+        .strazak-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+            border-radius: 8px;
+            border: 2px solid #eee;
+            cursor: pointer;
+            transition: border-color 0.15s, background 0.15s;
+            user-select: none;
+        }
+        .strazak-item:hover { border-color: #1a6fc4; background: #f0f6ff; }
+        .strazak-item input[type=checkbox] { width: 17px; height: 17px; accent-color: #1a6fc4; cursor: pointer; }
+        .strazak-item label { cursor: pointer; font-size: 14px; flex: 1; }
+        .strazak-item .dostepnosc {
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 10px;
+            background: #d4edda;
+            color: #155724;
+        }
+        .strazak-item .niedostepny {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        .strazak-item.zaznaczony { border-color: #1a6fc4; background: #e8f1ff; }
+
+        .zaznacz-wszystkich {
+            font-size: 12px;
+            color: #1a6fc4;
+            cursor: pointer;
+            margin-bottom: 10px;
+            display: inline-block;
+        }
+        .zaznacz-wszystkich:hover { text-decoration: underline; }
+
+        .licznik {
+            font-size: 12px;
+            color: #888;
+            margin-bottom: 8px;
+        }
+        #licznik-wybranych { font-weight: bold; color: #1a6fc4; }
+    </style>
+{% endblock %}
+
+{% block body %}
+    <h1>🔥 Nowe zdarzenie</h1>
+
+    {{ form_start(form, {'attr': {'novalidate': 'novalidate', 'id': 'zdarzenie-form'}}) }}
+
+    <div class="form-grid">
+        {# Lewa kolumna — dane zdarzenia #}
+        <div>
+            <div class="form-card" style="margin-bottom:20px;">
+                <h3>📋 Dane zdarzenia</h3>
+                <div>{{ form_row(form.typ_zdarzenia) }}</div>
+                <div>{{ form_row(form.adres) }}</div>
+                <div>{{ form_row(form.opis) }}</div>
+            </div>
+
+            <div class="form-card">
+                <h3>📍 Lokalizacja</h3>
+                <div>{{ form_row(form.szerokosc_geograficzna) }}</div>
+                <div>{{ form_row(form.dlugosc_geograficzna) }}</div>
+                <p style="font-size:12px; color:#aaa; margin-top:6px;">
+                    💡 Możesz kliknąć na mapę aby wypełnić współrzędne automatycznie.
+                </p>
+                <div id="mini-mapa" style="height:200px; border-radius:8px; margin-top:10px; border:1px solid #ddd;"></div>
+            </div>
+        </div>
+
+        {# Prawa kolumna — strażacy #}
+        <div class="form-card niebieski">
+            <h3>👨‍🚒 Strażacy biorący udział</h3>
+
+            <span class="zaznacz-wszystkich" onclick="zaznaczWszystkich()">☑ Zaznacz wszystkich</span>
+            <span class="zaznacz-wszystkich" style="margin-left:12px;" onclick="odznaczWszystkich()">☐ Odznacz wszystkich</span>
+
+            <div class="licznik">Wybrano: <span id="licznik-wybranych">0</span> strażaków</div>
+
+            <div class="strazak-lista" id="lista-strazakow">
+                {% for s in wszyscyStrazacy %}
+                    {% set uzyt = s.uzytkownik %}
+                    <div class="strazak-item" id="item-{{ s.id }}" onclick="toggleStrazak({{ s.id }})">
+                        <input type="checkbox"
+                               name="strazacy[]"
+                               value="{{ s.id }}"
+                               id="strazak-{{ s.id }}"
+                               onclick="event.stopPropagation();"
+                               onchange="aktualizujItem({{ s.id }})">
+                        <label for="strazak-{{ s.id }}">
+                            👤 {{ uzyt.imie }} {{ uzyt.nazwisko }}
+                            <br>
+                            <span style="font-size:11px; color:#888;">{{ uzyt.email }}</span>
+                        </label>
+                        <span class="dostepnosc {{ s.dostepnosc ? '' : 'niedostepny' }}">
+                            {{ s.dostepnosc ? '✅ Dyspozycyjny' : '❌ Niedyspozycyjny' }}
+                        </span>
+                    </div>
+                {% else %}
+                    <p style="color:#888;">Brak strażaków w systemie.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div style="display:flex; gap:12px;">
+        <button type="submit" class="btn">💾 Zapisz zdarzenie</button>
+        <a href="{{ path('app_zdarzenie_index') }}" class="btn btn-secondary">Anuluj</a>
+    </div>
+
+    {{ form_end(form) }}
+{% endblock %}
+
+{% block javascripts %}
+    {# Leaflet do mini-mapy #}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        // Mini-mapa
+        const mapa = L.map('mini-mapa').setView([53.8393, 14.6170], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(mapa);
+
+        let marker = null;
+        mapa.on('click', function(e) {
+            const lat = e.latlng.lat.toFixed(7);
+            const lng = e.latlng.lng.toFixed(7);
+
+            document.querySelector('[name="zdarzenie[szerokosc_geograficzna]"]').value = lat;
+            document.querySelector('[name="zdarzenie[dlugosc_geograficzna]"]').value   = lng;
+
+            if (marker) marker.remove();
+            marker = L.marker([lat, lng]).addTo(mapa)
+                .bindPopup('📍 Wybrana lokalizacja').openPopup();
+        });
+
+        // Checkboxy strażaków
+        function toggleStrazak(id) {
+            const cb = document.getElementById('strazak-' + id);
+            cb.checked = !cb.checked;
+            aktualizujItem(id);
+        }
+
+        function aktualizujItem(id) {
+            const cb  = document.getElementById('strazak-' + id);
+            const div = document.getElementById('item-' + id);
+            if (cb.checked) {
+                div.classList.add('zaznaczony');
+            } else {
+                div.classList.remove('zaznaczony');
+            }
+            aktualizujLicznik();
+        }
+
+        function aktualizujLicznik() {
+            const ile = document.querySelectorAll('#lista-strazakow input:checked').length;
+            document.getElementById('licznik-wybranych').textContent = ile;
+        }
+
+        function zaznaczWszystkich() {
+            document.querySelectorAll('#lista-strazakow input[type=checkbox]').forEach(cb => {
+                cb.checked = true;
+                aktualizujItem(cb.value);
+            });
+        }
+
+        function odznaczWszystkich() {
+            document.querySelectorAll('#lista-strazakow input[type=checkbox]').forEach(cb => {
+                cb.checked = false;
+                aktualizujItem(cb.value);
+            });
+        }
+    </script>
+{% endblock %}

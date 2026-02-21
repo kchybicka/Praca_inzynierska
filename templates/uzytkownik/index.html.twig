@@ -1,0 +1,83 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Użytkownicy{% endblock %}
+
+{% block stylesheets %}
+    <style>
+        .badge-admin  { background:#c8102e; color:white; padding:2px 10px; border-radius:12px; font-size:12px; }
+        .badge-strazak { background:#1a6fc4; color:white; padding:2px 10px; border-radius:12px; font-size:12px; }
+        .btn-danger {
+            background: white; color: #dc3545;
+            border: 1px solid #dc3545; padding: 4px 12px;
+            border-radius: 6px; font-size: 12px;
+            cursor: pointer; font-weight: bold;
+        }
+        .btn-danger:hover { background: #dc3545; color: white; }
+        .toolbar {
+            display: flex; justify-content: space-between;
+            align-items: center; margin-bottom: 16px;
+        }
+    </style>
+{% endblock %}
+
+{% block body %}
+    <div class="toolbar">
+        <h1>👥 Użytkownicy systemu</h1>
+        <a href="{{ path('app_uzytkownik_new') }}" class="btn">➕ Dodaj użytkownika</a>
+    </div>
+
+    <table class="data-table">
+        <thead>
+        <tr>
+            <th>#</th>
+            <th>Imię i nazwisko</th>
+            <th>Email</th>
+            <th>Rola</th>
+            <th>Strażak</th>
+            <th>Akcje</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for u in uzytkownicy %}
+            <tr>
+                <td>{{ loop.index }}</td>
+                <td>{{ u.pelneImie }}</td>
+                <td>{{ u.email }}</td>
+                <td>
+                    {% if u.rola == 'administrator' %}
+                        <span class="badge-admin">🔑 Administrator</span>
+                    {% else %}
+                        <span class="badge-strazak">👨‍🚒 Strażak</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if u.strazak %}
+                        {% if u.strazak.dostepnosc %}
+                            <span style="color:#28a745">✅ Dyspozycyjny</span>
+                        {% else %}
+                            <span style="color:#dc3545">❌ Niedyspozycyjny</span>
+                        {% endif %}
+                    {% else %}
+                        <span style="color:#aaa">—</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if u != app.user %}
+                        <form method="post"
+                              action="{{ path('app_uzytkownik_delete', {id: u.id}) }}"
+                              onsubmit="return confirm('Usunąć użytkownika {{ u.pelneImie }}?')">
+                            <input type="hidden" name="_token"
+                                   value="{{ csrf_token('delete' ~ u.id) }}">
+                            <button type="submit" class="btn-danger">🗑 Usuń</button>
+                        </form>
+                    {% else %}
+                        <span style="color:#aaa;font-size:12px;">— (Ty)</span>
+                    {% endif %}
+                </td>
+            </tr>
+        {% else %}
+            <tr><td colspan="6">Brak użytkowników w systemie.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

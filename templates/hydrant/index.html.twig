@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Hydranty{% endblock %}
+
+{% block body %}
+    <h1>Hydranty</h1>
+
+    <div class="toolbar">
+        <a href="{{ path('app_hydrant_new') }}" class="btn">Dodaj hydrant</a>
+        <a href="{{ path('app_hydrant_map') }}" class="btn btn-secondary">Zobacz mapę</a>
+    </div>
+
+    <table class="data-table">
+        <thead>
+        <tr>
+            <th>ID</th>
+            <th>Szerokość geograficzna</th>
+            <th>Długość geograficzna</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for h in hydranty %}
+            <tr>
+                <td>{{ h.id }}</td>
+                <td>{{ h.szerokoscGeograficzna }}</td>
+                <td>{{ h.dlugoscGeograficzna }}</td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="3">Brak hydrantów.</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

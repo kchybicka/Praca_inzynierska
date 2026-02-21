@@ -1,0 +1,337 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Mapa zdarzeń i hydrantów{% endblock %}
+
+{% block stylesheets %}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <style>
+        #map { height: 600px; width: 100%; border-radius: 8px; border: 2px solid #c8102e; }
+
+        .panel-top {
+            display: flex; gap: 10px; flex-wrap: wrap;
+            margin-bottom: 12px; align-items: center;
+        }
+        .btn-akcja {
+            padding: 9px 18px; border-radius: 20px; border: 2px solid;
+            cursor: pointer; font-size: 14px; font-weight: bold;
+            transition: all 0.2s; background: white;
+        }
+        .btn-hydrant   { border-color: #1a6fc4; color: #1a6fc4; }
+        .btn-hydrant.aktywny   { background: #1a6fc4; color: white; }
+        .btn-lokalizacja { border-color: #28a745; color: #28a745; font-size: 15px; }
+        .btn-lokalizacja.aktywny { background: #28a745; color: white; }
+
+        /* Panel wyniku */
+        #panel-wynik {
+            display: none;
+            background: #e8f4fd;
+            border: 2px solid #1a6fc4;
+            border-radius: 10px;
+            padding: 16px 20px;
+            margin-bottom: 14px;
+        }
+        #panel-wynik h3 { margin: 0 0 6px; color: #1a6fc4; font-size: 16px; }
+        .wynik-dystans { font-size: 28px; font-weight: bold; color: #1a6fc4; }
+        .wynik-info { color: #555; font-size: 13px; margin-top: 4px; }
+        .btn-nawiguj {
+            display: inline-block; margin-top: 10px;
+            background: #28a745; color: white;
+            padding: 8px 18px; border-radius: 20px;
+            text-decoration: none; font-weight: bold; font-size: 14px;
+        }
+        .btn-nawiguj:hover { background: #218838; }
+
+        .stat-bar {
+            display: flex; gap: 16px; margin-bottom: 10px;
+            font-size: 13px; color: #555;
+        }
+        .stat-bar b { color: #333; }
+    </style>
+{% endblock %}
+
+{% block body %}
+    <h1>🗺️ Mapa zdarzeń i hydrantów</h1>
+
+    <div class="stat-bar">
+        <span>🔥 Zdarzeń: <b id="liczba-zdarzen">—</b></span>
+        <span>💧 Hydrantów: <b id="liczba-hydrantow">—</b></span>
+    </div>
+
+    <!-- Wynik wyszukiwania -->
+    <div id="panel-wynik">
+        <h3>💧 Najbliższy hydrant</h3>
+        <div class="wynik-dystans" id="wynik-dystans"></div>
+        <div class="wynik-info" id="wynik-info"></div>
+        <a id="btn-nawiguj" class="btn-nawiguj" href="#" target="_blank">
+            🧭 Nawiguj w Google Maps
+        </a>
+    </div>
+
+    <!-- Przyciski -->
+    <div class="panel-top">
+        <button class="btn-akcja btn-hydrant aktywny" id="btn-toggle-hydranty" onclick="toggleHydranty()">
+            💧 Hydranty
+        </button>
+        <button class="btn-akcja btn-hydrant" id="btn-skupiska" onclick="toggleSkupiska()"
+                style="border-color:#6c757d; color:#6c757d;">
+            🔵 Grupuj
+        </button>
+        <button class="btn-akcja btn-lokalizacja" id="btn-znajdz" onclick="znajdzNajblizszy()">
+            📍 Znajdź najbliższy hydrant
+        </button>
+        {% if is_granted('ROLE_ADMIN') %}
+            <a href="{{ path('app_hydrant_new') }}"
+               style="padding:9px 18px; border-radius:20px; border:2px solid #ff8c00;
+                      background:white; color:#ff8c00; font-weight:bold; font-size:14px;
+                      text-decoration:none;">
+                ➕ Dodaj hydrant
+            </a>
+        {% endif %}
+    </div>
+
+    <div id="map"></div>
+
+    <!-- Legenda -->
+    <div style="display:flex; gap:20px; margin-top:10px; font-size:13px; flex-wrap:wrap;">
+        <span>🔴 Zdarzenie aktywne</span>
+        <span>⚫ Zdarzenie zakończone</span>
+        <span>🔵 Hydrant</span>
+        <span>🟢 Najbliższy hydrant / Twoja lokalizacja</span>
+    </div>
+{% endblock %}
+
+{% block javascripts %}
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+    <script>
+        const map = L.map('map').setView([53.8389, 14.6147], 13);
+
+        const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19, attribution: '© OpenStreetMap contributors'
+        });
+        const satelita = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: '© Esri Satellite'
+        });
+        osm.addTo(map);
+
+        L.control.layers(
+            { '🗺️ Mapa': osm, '🛰️ Satelita': satelita },
+            {}, { position: 'topright', collapsed: false }
+        ).addTo(map);
+        L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+
+        // --- Ikony ---
+        const ikonaZdarzenia = L.icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png',
+            shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+            iconSize: [25,41], iconAnchor: [12,41], popupAnchor: [1,-34]
+        });
+        const ikonaZakonczone = L.icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-grey.png',
+            shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+            iconSize: [25,41], iconAnchor: [12,41], popupAnchor: [1,-34]
+        });
+        const ikonaHydrant = L.icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-blue.png',
+            shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+            iconSize: [25,41], iconAnchor: [12,41], popupAnchor: [1,-34]
+        });
+        const ikonaHydrantAktywny = L.icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-green.png',
+            shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+            iconSize: [32,52], iconAnchor: [16,52], popupAnchor: [1,-34]
+        });
+        const ikonaUzytkownik = L.icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-green.png',
+            shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+            iconSize: [25,41], iconAnchor: [12,41], popupAnchor: [1,-34]
+        });
+
+        // --- Warstwy ---
+        const hydrantLayer   = L.layerGroup().addTo(map);
+        const zdarzeniaLayer = L.layerGroup().addTo(map);
+        let skupiska = null;
+        let skupiskaAktywne = false;
+        let hydrantyWidoczne = true;
+
+        let markerUzytkownika = null;
+        let markerNajblizszy  = null;
+        let linia             = null;
+        let wszystkieHydranty = [];
+
+        // --- Ładuj zdarzenia przez API ---
+        fetch('{{ path('app_zdarzenie_api_list') }}')
+            .then(r => r.json())
+            .then(data => {
+                document.getElementById('liczba-zdarzen').textContent = data.length;
+                data.forEach(z => {
+                    const aktywne = !['zakonczone','anulowane'].includes(z.status);
+                    L.marker([z.lat, z.lng], { icon: aktywne ? ikonaZdarzenia : ikonaZakonczone })
+                        .addTo(zdarzeniaLayer)
+                        .bindPopup(`
+                            <div style="min-width:160px">
+                                <b>🔥 ${z.typ}</b>
+                                <span style="float:right;background:${aktywne?'#c8102e':'#888'};
+                                    color:white;padding:1px 7px;border-radius:10px;font-size:11px">${z.status}</span>
+                                <br><br>📍 ${z.adres ?? 'brak adresu'}<br>
+                                📅 ${z.data}<br><br>
+                                <a href="/zdarzenie/${z.id}" style="color:#c8102e;font-weight:bold">➡️ Szczegóły</a>
+                            </div>
+                        `);
+                });
+            });
+
+        // --- Ładuj hydranty przez API ---
+        fetch('{{ path('app_hydrant_api_list') }}')
+            .then(r => r.json())
+            .then(data => {
+                document.getElementById('liczba-hydrantow').textContent = data.length;
+                wszystkieHydranty = data;
+                renderujHydranty();
+            });
+
+        function renderujHydranty(doSkupisk = false) {
+            hydrantLayer.clearLayers();
+            if (skupiska) { map.removeLayer(skupiska); skupiska = null; }
+
+            if (doSkupisk) {
+                skupiska = L.markerClusterGroup({
+                    maxClusterRadius: 60,
+                    iconCreateFunction: cluster => L.divIcon({
+                        html: `<div style="background:#1a6fc4;color:white;border-radius:50%;
+                            width:36px;height:36px;display:flex;align-items:center;
+                            justify-content:center;font-weight:bold;font-size:13px;
+                            border:2px solid white;box-shadow:0 2px 4px rgba(0,0,0,.3)">
+                            ${cluster.getChildCount()}</div>`,
+                        className: '', iconSize: [36,36]
+                    })
+                });
+                wszystkieHydranty.forEach(h => {
+                    const m = L.marker([h.lat, h.lng], { icon: ikonaHydrant });
+                    m.bindPopup(`<b>💧 Hydrant #${h.id}</b><br><small>${h.lat.toFixed(5)}, ${h.lng.toFixed(5)}</small>`);
+                    skupiska.addLayer(m);
+                });
+                map.addLayer(skupiska);
+            } else {
+                wszystkieHydranty.forEach(h => {
+                    const m = L.marker([h.lat, h.lng], { icon: ikonaHydrant });
+                    m.bindPopup(`<b>💧 Hydrant #${h.id}</b><br><small>${h.lat.toFixed(5)}, ${h.lng.toFixed(5)}</small>`);
+                    hydrantLayer.addLayer(m);
+                });
+            }
+        }
+
+        function toggleHydranty() {
+            hydrantyWidoczne = !hydrantyWidoczne;
+            const btn = document.getElementById('btn-toggle-hydranty');
+            btn.classList.toggle('aktywny', hydrantyWidoczne);
+            if (hydrantyWidoczne) {
+                renderujHydranty(skupiskaAktywne);
+                if (skupiska) map.addLayer(skupiska);
+                else map.addLayer(hydrantLayer);
+            } else {
+                hydrantLayer.clearLayers();
+                if (skupiska) map.removeLayer(skupiska);
+            }
+        }
+
+        function toggleSkupiska() {
+            skupiskaAktywne = !skupiskaAktywne;
+            const btn = document.getElementById('btn-skupiska');
+            btn.style.background = skupiskaAktywne ? '#6c757d' : 'white';
+            btn.style.color      = skupiskaAktywne ? 'white'   : '#6c757d';
+            if (hydrantyWidoczne) renderujHydranty(skupiskaAktywne);
+        }
+
+        // --- Haversine ---
+        function haversine(lat1, lng1, lat2, lng2) {
+            const R = 6371000;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLng = (lng2 - lng1) * Math.PI / 180;
+            const a = Math.sin(dLat/2)**2 +
+                Math.cos(lat1*Math.PI/180) * Math.cos(lat2*Math.PI/180) * Math.sin(dLng/2)**2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        }
+
+        // --- Znajdź najbliższy hydrant ---
+        function znajdzNajblizszy() {
+            if (!navigator.geolocation) {
+                alert('Przeglądarka nie obsługuje geolokalizacji.');
+                return;
+            }
+            if (wszystkieHydranty.length === 0) {
+                alert('Brak hydrantów w bazie danych!');
+                return;
+            }
+
+            const btn = document.getElementById('btn-znajdz');
+            btn.textContent = '⏳ Pobieranie GPS...';
+            btn.disabled = true;
+
+            navigator.geolocation.getCurrentPosition(pos => {
+                const uLat = pos.coords.latitude;
+                const uLng = pos.coords.longitude;
+
+                // Usuń poprzednie
+                if (markerUzytkownika) map.removeLayer(markerUzytkownika);
+                if (markerNajblizszy)  markerNajblizszy.setIcon(ikonaHydrant);
+                if (linia)             map.removeLayer(linia);
+
+                // Marker użytkownika
+                markerUzytkownika = L.marker([uLat, uLng], { icon: ikonaUzytkownik })
+                    .addTo(map)
+                    .bindPopup('<b>📍 Twoja lokalizacja</b>')
+                    .openPopup();
+
+                // Szukaj najbliższego
+                let najblizszy = null, minDyst = Infinity;
+                wszystkieHydranty.forEach(h => {
+                    const d = haversine(uLat, uLng, h.lat, h.lng);
+                    if (d < minDyst) { minDyst = d; najblizszy = h; }
+                });
+
+                const hLat = najblizszy.lat;
+                const hLng = najblizszy.lng;
+
+                // Podświetl najbliższy
+                hydrantLayer.eachLayer(m => {
+                    const ll = m.getLatLng();
+                    if (Math.abs(ll.lat - hLat) < 0.00001 && Math.abs(ll.lng - hLng) < 0.00001) {
+                        markerNajblizszy = m;
+                        m.setIcon(ikonaHydrantAktywny);
+                        m.openPopup();
+                    }
+                });
+
+                // Linia
+                linia = L.polyline([[uLat, uLng], [hLat, hLng]], {
+                    color: '#1a6fc4', weight: 3, dashArray: '8,6', opacity: 0.85
+                }).addTo(map);
+
+                // Dopasuj widok
+                map.fitBounds([[uLat, uLng], [hLat, hLng]], { padding: [80, 80] });
+
+                // Panel wyniku
+                const dystTekst = minDyst < 1000
+                    ? `${Math.round(minDyst)} m`
+                    : `${(minDyst/1000).toFixed(2)} km`;
+
+                document.getElementById('panel-wynik').style.display = 'block';
+                document.getElementById('wynik-dystans').textContent = dystTekst;
+                document.getElementById('wynik-info').textContent =
+                    `Hydrant #${najblizszy.id} · ${hLat.toFixed(5)}, ${hLng.toFixed(5)}`;
+                document.getElementById('btn-nawiguj').href =
+                    `https://www.google.com/maps/dir/?api=1&origin=${uLat},${uLng}&destination=${hLat},${hLng}&travelmode=driving`;
+
+                btn.textContent = '📍 Odśwież lokalizację';
+                btn.disabled = false;
+                btn.classList.add('aktywny');
+
+            }, err => {
+                alert('Błąd GPS: ' + err.message);
+                btn.textContent = '📍 Znajdź najbliższy hydrant';
+                btn.disabled = false;
+            }, { enableHighAccuracy: true, timeout: 10000 });
+        }
+    </script>
+{% endblock %}

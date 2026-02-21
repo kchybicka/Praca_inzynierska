@@ -1,0 +1,206 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Dyspozycyjność strażaków{% endblock %}
+
+{% block stylesheets %}
+    <style>
+        .toggle-btn {
+            position: relative;
+            display: inline-block;
+            width: 56px;
+            height: 28px;
+        }
+        .toggle-btn input { display: none; }
+        .toggle-slider {
+            position: absolute; inset: 0;
+            background: #ccc; border-radius: 28px;
+            cursor: pointer; transition: 0.3s;
+        }
+        .toggle-slider:before {
+            content: '';
+            position: absolute;
+            width: 22px; height: 22px;
+            left: 3px; bottom: 3px;
+            background: white; border-radius: 50%;
+            transition: 0.3s;
+        }
+        input:checked + .toggle-slider { background: #28a745; }
+        input:checked + .toggle-slider:before { transform: translateX(28px); }
+
+        .badge-ok  { background:#28a745; color:white; padding:3px 10px; border-radius:12px; font-size:12px; }
+        .badge-bad { background:#dc3545; color:white; padding:3px 10px; border-radius:12px; font-size:12px; }
+
+        .data-table td { vertical-align: middle; }
+
+        .moj-wiersz { background: #fffbe6 !important; font-weight: 500; }
+
+        .stat-box {
+            display: inline-flex; align-items: center; gap: 8px;
+            background: white; border-radius: 10px;
+            padding: 10px 20px; margin-bottom: 20px; margin-right: 12px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+            font-size: 15px;
+        }
+        .stat-box .liczba { font-size: 24px; font-weight: bold; }
+        .stat-box.zielony .liczba { color: #28a745; }
+        .stat-box.czerwony .liczba { color: #dc3545; }
+
+        #komunikat {
+            display: none;
+            padding: 10px 16px; border-radius: 8px;
+            margin-bottom: 14px; font-size: 14px; font-weight: bold;
+        }
+        #komunikat.ok  { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        #komunikat.err { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+    </style>
+{% endblock %}
+
+{% block body %}
+    <h1>👨‍🚒 Dyspozycyjność strażaków</h1>
+
+    {# Liczniki #}
+    {% set dostepni = strazacy|filter(s => s.dostepnosc)|length %}
+    {% set niedostepni = strazacy|length - dostepni %}
+
+    <div>
+        <div class="stat-box zielony">
+            <span>✅ Dyspozycyjni</span>
+            <span class="liczba">{{ dostepni }}</span>
+        </div>
+        <div class="stat-box czerwony">
+            <span>❌ Niedyspozycyjni</span>
+            <span class="liczba">{{ niedostepni }}</span>
+        </div>
+        <div class="stat-box">
+            <span>👥 Razem</span>
+            <span class="liczba">{{ strazacy|length }}</span>
+        </div>
+    </div>
+
+    <div id="komunikat"></div>
+
+    <table class="data-table">
+        <thead>
+        <tr>
+            <th>#</th>
+            <th>Imię i nazwisko</th>
+            <th>Email</th>
+            <th>Status</th>
+            <th>Ostatnia zmiana</th>
+            <th>Dyspozycyjność</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for s in strazacy %}
+            {% set czyMoj = app.user and app.user.strazak and app.user.strazak.id == s.id %}
+            <tr id="wiersz-{{ s.id }}" class="{{ czyMoj ? 'moj-wiersz' : '' }}">
+                <td>{{ loop.index }}</td>
+                <td>
+                    {{ s.uzytkownik.pelneImie }}
+                    {% if czyMoj %}
+                        <span style="font-size:11px;background:#fff3cd;color:#856404;
+                            padding:1px 7px;border-radius:10px;margin-left:6px;">
+                            👤 Ty
+                        </span>
+                    {% endif %}
+                </td>
+                <td>{{ s.uzytkownik.email }}</td>
+                <td id="badge-{{ s.id }}">
+                    {% if s.dostepnosc %}
+                        <span class="badge-ok">✅ Dyspozycyjny</span>
+                    {% else %}
+                        <span class="badge-bad">❌ Niedyspozycyjny</span>
+                    {% endif %}
+                </td>
+                <td id="czas-{{ s.id }}">
+                    {% if s.ostatniaAktualizacjaDostepnosci %}
+                        {{ s.ostatniaAktualizacjaDostepnosci|date('Y-m-d H:i') }}
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>
+                    {% if czyMoj %}
+                        {# Toggle tylko dla własnego wiersza #}
+                        <label class="toggle-btn" title="Zmień swoją dyspozycyjność">
+                            <input type="checkbox"
+                                   id="toggle-{{ s.id }}"
+                                {{ s.dostepnosc ? 'checked' : '' }}
+                                   onchange="zmienDostepnosc({{ s.id }}, this)">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    {% elseif is_granted('ROLE_ADMIN') %}
+                        {# Admin może zmieniać każdemu #}
+                        <label class="toggle-btn" title="Zmień dyspozycyjność">
+                            <input type="checkbox"
+                                   id="toggle-{{ s.id }}"
+                                {{ s.dostepnosc ? 'checked' : '' }}
+                                   onchange="zmienDostepnosc({{ s.id }}, this)">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    {% else %}
+                        <span style="color:#aaa;font-size:13px;">—</span>
+                    {% endif %}
+                </td>
+            </tr>
+        {% else %}
+            <tr><td colspan="6">Brak strażaków w systemie.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}
+
+{% block javascripts %}
+    <script>
+        function zmienDostepnosc(strazakId, checkbox) {
+            checkbox.disabled = true;
+
+            fetch('{{ path('app_strazak_toggle') }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest' },
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        const dostepny = data.dostepnosc;
+
+                        // Aktualizuj badge
+                        document.getElementById('badge-' + strazakId).innerHTML = dostepny
+                            ? '<span class="badge-ok">✅ Dyspozycyjny</span>'
+                            : '<span class="badge-bad">❌ Niedyspozycyjny</span>';
+
+                        // Aktualizuj czas
+                        const teraz = new Date();
+                        const pad = n => String(n).padStart(2,'0');
+                        document.getElementById('czas-' + strazakId).textContent =
+                            `${teraz.getFullYear()}-${pad(teraz.getMonth()+1)}-${pad(teraz.getDate())} `+
+                            `${pad(teraz.getHours())}:${pad(teraz.getMinutes())}`;
+
+                        // Komunikat
+                        pokazKomunikat(
+                            dostepny ? '✅ Jesteś teraz dyspozycyjny.' : '❌ Zmieniłeś status na niedyspozycyjny.',
+                            'ok'
+                        );
+                    } else {
+                        checkbox.checked = !checkbox.checked; // cofnij toggle
+                        pokazKomunikat('⚠️ Błąd — brak uprawnień.', 'err');
+                    }
+                    checkbox.disabled = false;
+                })
+                .catch(() => {
+                    checkbox.checked = !checkbox.checked;
+                    pokazKomunikat('⚠️ Błąd połączenia z serwerem.', 'err');
+                    checkbox.disabled = false;
+                });
+        }
+
+        function pokazKomunikat(tekst, typ) {
+            const el = document.getElementById('komunikat');
+            el.textContent = tekst;
+            el.className = typ;
+            el.style.display = 'block';
+            setTimeout(() => el.style.display = 'none', 3000);
+        }
+    </script>
+{% endblock %}

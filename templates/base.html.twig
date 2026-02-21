@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}OSP Troszyn{% endblock %}</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    {% block stylesheets %}{% endblock %}
+</head>
+<body>
+<nav style="background:#c8102e; padding: 10px 20px; display:flex; align-items:center; gap:20px;">
+    <a href="{{ path('app_dashboard') }}" style="color:white; font-weight:bold; text-decoration:none;">OSP Troszyn</a>
+    <a href="{{ path('app_dashboard') }}" style="color:white; text-decoration:none;">Dashboard</a>
+    <a href="{{ path('app_zdarzenie_index') }}" style="color:white; text-decoration:none;">Zdarzenia</a>
+    {% if app.user %}
+        <span style="margin-left:auto; color:white;">
+                {{ app.user.email }} |
+                <a href="{{ path('app_logout') }}" style="color:white;">Wyloguj</a>
+            </span>
+    {% endif %}
+</nav>
+
+<main style="padding: 20px;">
+    {% for label, messages in app.flashes %}
+        {% for message in messages %}
+            <div class="flash flash-{{ label }}">{{ message }}</div>
+        {% endfor %}
+    {% endfor %}
+
+    {% block body %}{% endblock %}
+</main>
+
+{% block javascripts %}{% endblock %}
+</body>
+</html>

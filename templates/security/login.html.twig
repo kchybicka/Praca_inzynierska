@@ -1,0 +1,27 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Logowanie{% endblock %}
+
+{% block body %}
+    <div style="max-width: 400px; margin: 100px auto; padding: 20px; border: 1px solid #ccc;">
+        <h1>Logowanie</h1>
+
+        {% if error %}
+            <div style="color: red; margin-bottom: 10px;">{{ error.messageKey|trans(error.messageData, 'security') }}</div>
+        {% endif %}
+
+        <form method="post">
+            <div style="margin-bottom: 15px;">
+                <label for="username">Email:</label><br>
+                <input type="text" id="username" name="_username" value="{{ last_username }}" required style="width: 100%; padding: 8px;">
+            </div>
+
+            <div style="margin-bottom: 15px;">
+                <label for="password">Hasło:</label><br>
+                <input type="password" id="password" name="_password" required style="width: 100%; padding: 8px;">
+            </div>
+
+            <button type="submit" style="padding: 10px 20px; background: #c8102e; color: white; border: none; cursor: pointer;">Zaloguj</button>
+        </form>
+    </div>
+{% endblock %}

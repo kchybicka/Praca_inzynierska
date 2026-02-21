@@ -1,0 +1,16 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Nowy hydrant{% endblock %}
+
+{% block body %}
+    <h1>Dodaj hydrant</h1>
+
+    <div class="form-container">
+        {{ form_start(form) }}
+        {{ form_row(form.szerokosc_geograficzna) }}
+        {{ form_row(form.dlugosc_geograficzna) }}
+
+        <button class="btn">Zapisz</button>
+        {{ form_end(form) }}
+    </div>
+{% endblock %}
